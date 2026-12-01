@@ -40,8 +40,56 @@ STUDY_COLUMNS: tuple[str, ...] = (
     "license",
     "credit_required",
     "contributors",
+    "design",
+    "housing",
+    "feed_regimen",
+    "feeding_method",
 )
-STUDY_ANIMAL_COLUMNS: tuple[str, ...] = ("study_id", "animal_id", "study_group")
+STUDY_ANIMAL_COLUMNS: tuple[str, ...] = (
+    "study_id",
+    "animal_id",
+    "study_group",
+    "animal_status",
+)
+
+# The other study tables, by their Delta name: (SQLite name, columns in the
+# order returned). All are filtered on `study_id` and empty for farm data.
+STUDY_DETAIL_TABLES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "group_diets": (
+        "GroupDiets",
+        ("study_id", "study_group", "forage_percentage", "concentrate_percentage"),
+    ),
+    "group_diet_ingredients": (
+        "GroupDietIngredients",
+        (
+            "study_id",
+            "study_group",
+            "ingredient",
+            "proportion_percentage",
+            "feed_source",
+        ),
+    ),
+    "group_diet_nutrients": (
+        "GroupDietNutrients",
+        (
+            "study_id",
+            "study_group",
+            "ingredient",
+            "sample_date",
+            "nutrient",
+            "value",
+            "unit",
+        ),
+    ),
+    "study_devices": (
+        "StudyDevices",
+        ("study_id", "device_id", "method", "settings"),
+    ),
+}
+# Numeric columns of those tables; the rest are text (or DATE / VARIANT in Delta).
+STUDY_DETAIL_NUMBERS = frozenset(
+    {"forage_percentage", "concentrate_percentage", "proportion_percentage", "value"}
+)
 
 # Characters allowed in a metadata key we are willing to interpolate into a
 # query. Keys come from the caller, and neither SQLite's `json_extract`
@@ -199,3 +247,7 @@ class EventBackend(ABC):
 
     @abstractmethod
     def load_study_animals(self, study_ids: list[str] | None) -> Any: ...
+
+    @abstractmethod
+    def load_study_table(self, table: str, study_ids: list[str] | None) -> Any:
+        """Load one of `STUDY_DETAIL_TABLES` (by its Delta name)."""

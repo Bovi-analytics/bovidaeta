@@ -17,6 +17,8 @@ from .base import (
     CAST_TYPES,
     STUDY_ANIMAL_COLUMNS,
     STUDY_COLUMNS,
+    STUDY_DETAIL_NUMBERS,
+    STUDY_DETAIL_TABLES,
     EventBackend,
 )
 
@@ -212,7 +214,10 @@ class _SQLiteBackend(EventBackend):
         return self._query(query, params)
 
     def load_herds(self, herd_ids: list[str] | None) -> pl.DataFrame:
-        query = "SELECT herd_id, source_id, country_code FROM Herds"
+        query = (
+            "SELECT herd_id, source_id, country_code, name, country, latitude, longitude"
+            " FROM Herds"
+        )
         params: list[str] = []
         if herd_ids:
             query += " WHERE " + self._in_clause("herd_id", herd_ids, params)
@@ -236,4 +241,16 @@ class _SQLiteBackend(EventBackend):
         if study_ids:
             query += " WHERE " + self._in_clause("study_id", study_ids, params)
         schema = {col: pl.String for col in STUDY_ANIMAL_COLUMNS}
+        return self._query(query, params, schema)
+
+    def load_study_table(self, table: str, study_ids: list[str] | None) -> pl.DataFrame:
+        sqlite_table, columns = STUDY_DETAIL_TABLES[table]
+        query = f"SELECT {', '.join(columns)} FROM {sqlite_table}"
+        params: list[str] = []
+        if study_ids:
+            query += " WHERE " + self._in_clause("study_id", study_ids, params)
+        schema = {
+            col: pl.Float64 if col in STUDY_DETAIL_NUMBERS else pl.String
+            for col in columns
+        }
         return self._query(query, params, schema)

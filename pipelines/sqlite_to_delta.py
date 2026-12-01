@@ -5,8 +5,10 @@
 # MAGIC Run `bovidaeta/schemas/delta.sql` once first to create the tables. This notebook reads
 # MAGIC every `dairy_farm_*.db` file (one per farm, see export_all_farms.py)
 # MAGIC from a folder already uploaded to the volume, and appends each farm's
-# MAGIC `Herds` / `Cows` / `AnimalEvents` / `Studies` / `StudyAnimals` rows (the
-# MAGIC study tables, and `AnimalEvents.study_id`, are empty for farm data).
+# MAGIC `Herds` / `Cows` / `AnimalEvents` / `Studies` / `StudyAnimals` /
+# MAGIC `GroupDiets` / `GroupDietIngredients` / `GroupDietNutrients` /
+# MAGIC `StudyDevices` rows (the study tables, and `AnimalEvents.study_id`,
+# MAGIC are empty for farm data).
 # MAGIC Every file must have the current schema: migrate older ones first with
 # MAGIC `bovidaeta/schemas/migrations/`. Events keep their raw JSON metadata,
 # MAGIC parsed into the `animal_events` table's VARIANT column - no per-event-type
@@ -102,6 +104,7 @@ COW_SCHEMA = StructType(
             ),
             True,
         ),
+        StructField("production_purpose", StringType(), True),
     ]
 )
 
@@ -118,6 +121,10 @@ STUDY_SCHEMA = StructType(
         StructField("license", StringType(), True),
         StructField("credit_required", BooleanType(), True),
         StructField("contributors", StringType(), True),
+        StructField("design", StringType(), True),
+        StructField("housing", StringType(), True),
+        StructField("feed_regimen", StringType(), True),
+        StructField("feeding_method", StringType(), True),
     ]
 )
 
@@ -126,6 +133,48 @@ STUDY_ANIMAL_SCHEMA = StructType(
         StructField("study_id", StringType(), False),
         StructField("animal_id", StringType(), False),
         StructField("study_group", StringType(), True),
+        StructField("animal_status", StringType(), True),
+    ]
+)
+
+GROUP_DIET_SCHEMA = StructType(
+    [
+        StructField("study_id", StringType(), False),
+        StructField("study_group", StringType(), False),
+        StructField("forage_percentage", DoubleType(), True),
+        StructField("concentrate_percentage", DoubleType(), True),
+    ]
+)
+
+GROUP_DIET_INGREDIENT_SCHEMA = StructType(
+    [
+        StructField("study_id", StringType(), False),
+        StructField("study_group", StringType(), True),
+        StructField("ingredient", StringType(), False),
+        StructField("proportion_percentage", DoubleType(), True),
+        StructField("feed_source", StringType(), False),
+    ]
+)
+
+GROUP_DIET_NUTRIENT_SCHEMA = StructType(
+    [
+        StructField("study_id", StringType(), False),
+        StructField("study_group", StringType(), True),
+        StructField("ingredient", StringType(), True),
+        StructField("sample_date", DateType(), True),
+        StructField("nutrient", StringType(), False),
+        StructField("value", DoubleType(), False),
+        StructField("unit", StringType(), True),
+    ]
+)
+
+# settings is JSON text here and parsed into VARIANT below, like event metadata.
+STUDY_DEVICE_SCHEMA = StructType(
+    [
+        StructField("study_id", StringType(), False),
+        StructField("device_id", StringType(), False),
+        StructField("method", StringType(), False),
+        StructField("settings", StringType(), True),
     ]
 )
 
@@ -167,6 +216,7 @@ def cow_row(row: sqlite3.Row) -> dict:
         "exit_date": meta.get("exit_date"),
         "born_on_farm": meta.get("born_on_farm"),
         "breed": meta.get("breed"),
+        "production_purpose": meta.get("production_purpose"),
     }
 
 
@@ -180,8 +230,16 @@ def study_row(row: sqlite3.Row) -> dict:
     return out
 
 
+def nutrient_row(row: sqlite3.Row) -> dict:
+    out = dict(row)
+    out["sample_date"] = (
+        date.fromisoformat(out["sample_date"]) if out["sample_date"] else None
+    )
+    return out
+
+
 def append(rows: list[dict], schema: StructType, table: str) -> None:
-    if rows:  # Studies and StudyAnimals are empty for farm data
+    if rows:  # the study tables are empty for farm data
         spark.createDataFrame(rows, schema=schema).write.format("delta").mode(
             "append"
         ).saveAsTable(f"{CATALOG_SCHEMA}.{table}")
@@ -206,10 +264,32 @@ def load_farm(db_path: Path) -> tuple[int, int, int]:
     study_animals = [
         dict(row)
         for row in conn.execute(
-            "SELECT study_id, animal_id, study_group FROM StudyAnimals"
+            "SELECT study_id, animal_id, study_group, animal_status FROM StudyAnimals"
         )
     ]
     append(study_animals, STUDY_ANIMAL_SCHEMA, "study_animals")
+    append(
+        [dict(row) for row in conn.execute("SELECT * FROM GroupDiets")],
+        GROUP_DIET_SCHEMA,
+        "group_diets",
+    )
+    append(
+        [dict(row) for row in conn.execute("SELECT * FROM GroupDietIngredients")],
+        GROUP_DIET_INGREDIENT_SCHEMA,
+        "group_diet_ingredients",
+    )
+    append(
+        [nutrient_row(row) for row in conn.execute("SELECT * FROM GroupDietNutrients")],
+        GROUP_DIET_NUTRIENT_SCHEMA,
+        "group_diet_nutrients",
+    )
+    devices = [dict(row) for row in conn.execute("SELECT * FROM StudyDevices")]
+    if devices:
+        spark.createDataFrame(devices, schema=STUDY_DEVICE_SCHEMA).withColumn(
+            "settings", expr("parse_json(settings)")
+        ).write.format("delta").mode("append").saveAsTable(
+            f"{CATALOG_SCHEMA}.study_devices"
+        )
 
     n_events = 0
     cur = conn.execute(

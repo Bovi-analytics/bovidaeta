@@ -19,14 +19,18 @@ from .enums import (
     DiagnosisSeverity,
     DiagnosisStage,
     DiagnosticSource,
+    DietFeedSource,
     DiseaseCode,
     EventType,
+    GasMeasurementMethod,
     GenderSorting,
     GenomicSampleSource,
     HerdEntryType,
     LamenessAffectedLeg,
     LamenessObservationContext,
+    Nutrient,
     ParturitionBirthStatusType,
+    ProductionPurpose,
     RouteOfAdministration,
     SensorMeasurementStatistic,
     SensorMeasurementType,
@@ -35,6 +39,7 @@ from .enums import (
 from .event import Event
 from .event_metadata import (
     ALL_METADATA,
+    AggregatedFeedIntakeMetadata,
     AggregatedMilkMeterYieldsMetadata,
     BirthMetadata,
     BodyConditionScoreMetadata,
@@ -43,10 +48,12 @@ from .event_metadata import (
     CalvingMetadata,
     DiagnosisMetadata,
     DiagnosisSampleMetadata,
+    DigestibilityMetadata,
     DiseaseMetadata,
     EventMetadataModel,
     ExitMetadata,
     FeedIntakeMetadata,
+    GasMeasurementMetadata,
     GenomeTestMetadata,
     HerdEntryMetadata,
     HerdMoveMetadata,
@@ -55,6 +62,7 @@ from .event_metadata import (
     MilkMeterYieldsMetadata,
     MilkRecordingMetadata,
     SensorMeasurementMetadata,
+    StudyGroupAssignmentMetadata,
     TreatmentMetadata,
 )
 from .herd import Herd
@@ -65,7 +73,14 @@ from .lactation import (
     load_lactations,
     select_lactations,
 )
-from .study import Study, StudyAnimal
+from .study import (
+    GroupDiet,
+    GroupDietIngredient,
+    GroupDietNutrient,
+    Study,
+    StudyAnimal,
+    StudyDevice,
+)
 
 try:
     __version__ = _version("bovidaeta")
@@ -76,6 +91,7 @@ except (
 
 __all__ = [
     "ALL_METADATA",
+    "AggregatedFeedIntakeMetadata",
     "AggregatedMilkMeterYieldsMetadata",
     "AggregationPeriod",
     "AnimalGender",
@@ -101,6 +117,8 @@ __all__ = [
     "DiagnosisSeverity",
     "DiagnosisStage",
     "DiagnosticSource",
+    "DietFeedSource",
+    "DigestibilityMetadata",
     "DiseaseCode",
     "DiseaseMetadata",
     "Event",
@@ -108,9 +126,14 @@ __all__ = [
     "EventType",
     "ExitMetadata",
     "FeedIntakeMetadata",
+    "GasMeasurementMetadata",
+    "GasMeasurementMethod",
     "GenderSorting",
     "GenomeTestMetadata",
     "GenomicSampleSource",
+    "GroupDiet",
+    "GroupDietIngredient",
+    "GroupDietNutrient",
     "Herd",
     "HerdEntryMetadata",
     "HerdEntryType",
@@ -121,13 +144,17 @@ __all__ = [
     "LamenessScoreMetadata",
     "MilkMeterYieldsMetadata",
     "MilkRecordingMetadata",
+    "Nutrient",
     "ParturitionBirthStatusType",
+    "ProductionPurpose",
     "RouteOfAdministration",
     "SensorMeasurementMetadata",
     "SensorMeasurementStatistic",
     "SensorMeasurementType",
     "Study",
     "StudyAnimal",
+    "StudyDevice",
+    "StudyGroupAssignmentMetadata",
     "TreatmentMetadata",
     "TreatmentResponseStatus",
     "load_daily_milk_yields",

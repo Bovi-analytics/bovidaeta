@@ -19,9 +19,11 @@ from bovidaeta.io.base import BASE_COLUMNS, STUDY_ANIMAL_COLUMNS, STUDY_COLUMNS
 from bovidaeta.schemas import (
     DELTA_SCHEMA,
     DELTA_STUDIES_MIGRATION,
+    DELTA_STUDY_DETAILS_MIGRATION,
     SQLITE_SCHEMA,
     SQLITE_SIRE_EAR_TAG_MIGRATION,
     SQLITE_STUDIES_MIGRATION,
+    SQLITE_STUDY_DETAILS_MIGRATION,
     read_schema,
 )
 
@@ -49,6 +51,9 @@ STUDIES = [
 ]
 
 # cow-a is in both studies.
+# The Studies columns STUDIES fills; the design columns (migration 0003) stay NULL.
+STUDY_FILLED = STUDY_COLUMNS[:11]
+
 STUDY_ANIMALS = [
     (S1, "cow-a", "control"),
     (S1, "cow-b", "treatment"),
@@ -148,8 +153,14 @@ def sqlite_db(tmp_path):
     with sqlite3.connect(db) as conn:
         conn.executescript(read_schema(SQLITE_SCHEMA))
         _fill_farm(conn, with_study=True)
-        conn.executemany(f"INSERT INTO Studies VALUES ({', '.join('?' * 11)})", STUDIES)
-        conn.executemany("INSERT INTO StudyAnimals VALUES (?, ?, ?)", STUDY_ANIMALS)
+        conn.executemany(
+            f"INSERT INTO Studies ({', '.join(STUDY_FILLED)}) VALUES ({', '.join('?' * 11)})",
+            STUDIES,
+        )
+        conn.executemany(
+            "INSERT INTO StudyAnimals (study_id, animal_id, study_group) VALUES (?, ?, ?)",
+            STUDY_ANIMALS,
+        )
     conn.close()
     return db
 
@@ -254,11 +265,16 @@ def delta_schema(spark):
         "end_date DATE, doi_or_protocol_url STRING, open_data BOOLEAN, license STRING, "
         "credit_required BOOLEAN, contributors STRING",
     ).createOrReplaceTempView("new_studies")
-    spark.sql(f"INSERT INTO {schema}.studies SELECT * FROM new_studies")
+    spark.sql(
+        f"INSERT INTO {schema}.studies ({', '.join(STUDY_FILLED)}) SELECT * FROM new_studies"
+    )
     spark.createDataFrame(
         STUDY_ANIMALS, "study_id STRING, animal_id STRING, study_group STRING"
     ).createOrReplaceTempView("new_study_animals")
-    spark.sql(f"INSERT INTO {schema}.study_animals SELECT * FROM new_study_animals")
+    spark.sql(
+        f"INSERT INTO {schema}.study_animals (study_id, animal_id, study_group) "
+        "SELECT * FROM new_study_animals"
+    )
     return schema
 
 
@@ -367,12 +383,16 @@ def test_sqlite_migrations(tmp_path, sqlite_db):
     conn = sqlite3.connect(db)
     conn.executescript(read_schema(SQLITE_STUDIES_MIGRATION))
     conn.executescript(read_schema(SQLITE_SIRE_EAR_TAG_MIGRATION))
+    conn.executescript(read_schema(SQLITE_STUDY_DETAILS_MIGRATION))
     # A second run is refused and changes nothing.
     with pytest.raises(sqlite3.OperationalError, match="duplicate column"):
         conn.executescript(read_schema(SQLITE_STUDIES_MIGRATION))
     conn.rollback()
     with pytest.raises(sqlite3.OperationalError, match="no such column"):
         conn.executescript(read_schema(SQLITE_SIRE_EAR_TAG_MIGRATION))
+    with pytest.raises(sqlite3.OperationalError, match="duplicate column"):
+        conn.executescript(read_schema(SQLITE_STUDY_DETAILS_MIGRATION))
+    conn.rollback()
 
     # Same tables and columns, in the same order, as a new database.
     def layout(c):
@@ -419,12 +439,20 @@ def test_sqlite_migrations(tmp_path, sqlite_db):
 
 def test_delta_migration(spark, delta_schema):
     new_tables = {"studies", "study_animals"}
-    # delta.sql without what migration 0001 adds. (Migration 0002 drops a
-    # column, which plain Spark tables cannot do, so it is not tested here.)
+    detail_tables = {
+        "group_diets",
+        "group_diet_ingredients",
+        "group_diet_nutrients",
+        "study_devices",
+    }
+    # delta.sql without what migrations 0001 and 0003 add. (Migration 0002
+    # drops a column, which plain Spark tables cannot do, so it is not tested here.)
     before = [
-        re.sub(r",\s*study_id\s+STRING\b", "", stmt)
+        re.sub(r",\s*(study_id|production_purpose)\s+STRING\b", "", stmt)
         for stmt in _spark_statements(read_schema(DELTA_SCHEMA))
-        if not any(f"TABLE IF NOT EXISTS {t} " in stmt for t in new_tables)
+        if not any(
+            f"TABLE IF NOT EXISTS {t} " in stmt for t in new_tables | detail_tables
+        )
     ]
     schema = _spark_db(spark, "old_farms", before)
     _spark_fill(spark, schema, with_study=False)
@@ -434,9 +462,11 @@ def test_delta_migration(spark, delta_schema):
 
     for stmt in _spark_statements(read_schema(DELTA_STUDIES_MIGRATION)):
         spark.sql(stmt)
+    for stmt in _spark_statements(read_schema(DELTA_STUDY_DETAILS_MIGRATION)):
+        spark.sql(stmt)
 
     # Same columns, in the same order, as tables made with the current delta.sql.
-    for table in ("herds", "cows", "animal_events", *new_tables):
+    for table in ("herds", "cows", "animal_events", *new_tables, *detail_tables):
         assert (
             spark.table(f"{schema}.{table}").columns
             == spark.table(f"{delta_schema}.{table}").columns

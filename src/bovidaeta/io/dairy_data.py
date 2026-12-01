@@ -199,7 +199,8 @@ class DairyData:
 
         Columns as in `bovidaeta.Study`: `study_id`, `project`, `name`,
         `description`, `start_date`, `end_date`, `doi_or_protocol_url`,
-        `open_data`, `license`, `credit_required`, `contributors`. Dates are
+        `open_data`, `license`, `credit_required`, `contributors`, `design`,
+        `housing`, `feed_regimen`, `feeding_method`. Dates are
         ISO-8601 strings from SQLite and `DATE`s from Delta.
 
         Args:
@@ -223,3 +224,64 @@ class DairyData:
             subset_studies: Only these `study_id`s.
         """
         return self._backend.load_study_animals(study_ids=normalise_ids(subset_studies))
+
+    def load_group_diets(self, subset_studies: Iterable[str] | None = None) -> Any:
+        """Load what each study group was fed. Empty for farm data.
+
+        Columns as in `bovidaeta.GroupDiet`: `study_id`, `study_group`,
+        `forage_percentage`, `concentrate_percentage`. Join on (`study_id`, `study_group`)
+        with `load_study_animals` or with `StudyGroupAssignment` events to
+        see which animal ate which diet when.
+
+        Args:
+            subset_studies: Only these `study_id`s.
+        """
+        return self._backend.load_study_table(
+            "group_diets", normalise_ids(subset_studies)
+        )
+
+    def load_group_diet_ingredients(
+        self, subset_studies: Iterable[str] | None = None
+    ) -> Any:
+        """Load the ingredients of each study group diet. Empty for farm data.
+
+        Columns as in `bovidaeta.GroupDietIngredient`: `study_id`,
+        `study_group` (null for all animals of the study, e.g. GreenFeed bait
+        pellets), `ingredient`, `proportion_percentage`, `feed_source`.
+
+        Args:
+            subset_studies: Only these `study_id`s.
+        """
+        return self._backend.load_study_table(
+            "group_diet_ingredients", normalise_ids(subset_studies)
+        )
+
+    def load_group_diet_nutrients(
+        self, subset_studies: Iterable[str] | None = None
+    ) -> Any:
+        """Load the analysed nutrients of study group diets. Empty for farm data.
+
+        Columns as in `bovidaeta.GroupDietNutrient`: `study_id`,
+        `study_group`, `ingredient` (null for the whole diet), `sample_date`,
+        `nutrient`, `value`, `unit`; one row per nutrient.
+
+        Args:
+            subset_studies: Only these `study_id`s.
+        """
+        return self._backend.load_study_table(
+            "group_diet_nutrients", normalise_ids(subset_studies)
+        )
+
+    def load_study_devices(self, subset_studies: Iterable[str] | None = None) -> Any:
+        """Load the measuring devices of studies. Empty for farm data.
+
+        Columns as in `bovidaeta.StudyDevice`: `study_id`, `device_id`,
+        `method`, `settings` (JSON text from SQLite, VARIANT from Delta).
+        `device_id` matches the `device_id` of `GasMeasurement` events.
+
+        Args:
+            subset_studies: Only these `study_id`s.
+        """
+        return self._backend.load_study_table(
+            "study_devices", normalise_ids(subset_studies)
+        )

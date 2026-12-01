@@ -38,6 +38,11 @@ class EventType(str, Enum):
     - HerdEntry: Animal enters the herd (born on farm or purchased from an external source).
     - HerdMove: Animal is moved from one location to another within the operation.
     - Weaning: The diet of the calf will no longer contain milk.
+    - GasMeasurement: Gases breathed out and eructated by the animal (CH4, CO2, H2, H2S) and O2 taken up,
+      measured over one visit or period, e.g. by a GreenFeed unit or a respiration chamber.
+    - AggregatedFeedIntake: Feed intake summed over a period (e.g. a day), in kg dry matter.
+    - Digestibility: Apparent total-tract digestibility and faecal/urinary outputs over a collection period.
+    - StudyGroupAssignment: From this date the animal is in a group (e.g. a treatment arm) of a study.
     """
 
     BIRTH = "Birth"
@@ -64,6 +69,66 @@ class EventType(str, Enum):
     HERD_ENTRY = "HerdEntry"
     HERD_MOVE = "HerdMove"
     WEANING = "Weaning"
+    GAS_MEASUREMENT = "GasMeasurement"
+    AGGREGATED_FEED_INTAKE = "AggregatedFeedIntake"
+    DIGESTIBILITY = "Digestibility"
+    STUDY_GROUP_ASSIGNMENT = "StudyGroupAssignment"
+
+
+class GasMeasurementMethod(str, Enum):
+    """
+    How the gases of a `GasMeasurement` (and the device in a `StudyDevice`) were measured.
+    """
+
+    GREENFEED = "greenfeed"
+    RESPIRATION_CHAMBER = "respiration_chamber"
+    SF6_TRACER = "sf6_tracer"
+    SNIFFER = "sniffer"
+    OTHER = "other"
+
+
+class DietFeedSource(str, Enum):
+    """
+    How an ingredient of a study diet reaches the animals.
+
+    - ration: part of the group's ration.
+    - greenfeed_bait: bait pellets dispensed by a GreenFeed unit during visits.
+    - other: anything else, e.g. a supplement given separately.
+    """
+
+    RATION = "ration"
+    GREENFEED_BAIT = "greenfeed_bait"
+    OTHER = "other"
+
+
+class Nutrient(str, Enum):
+    """
+    Nutrients of a feed or diet, with one name each.
+
+    Used for `GroupDietNutrient.nutrient` and, as the start of the field
+    names, for `DigestibilityMetadata` (for example
+    `crude_protein_digestibility_percentage`), so a diet's composition and
+    its digestibility use the same words.
+
+    - neutral_detergent_fiber: NDF.
+    - amylase_neutral_detergent_fiber: aNDF, NDF analysed with amylase.
+    - neutral_detergent_fiber_om: NDFom, NDF corrected for ash.
+    - acid_detergent_fiber: ADF.
+    - ether_extract: crude fat.
+    """
+
+    DRY_MATTER = "dry_matter"
+    ORGANIC_MATTER = "organic_matter"
+    CRUDE_PROTEIN = "crude_protein"
+    ETHER_EXTRACT = "ether_extract"
+    NEUTRAL_DETERGENT_FIBER = "neutral_detergent_fiber"
+    AMYLASE_NEUTRAL_DETERGENT_FIBER = "amylase_neutral_detergent_fiber"
+    NEUTRAL_DETERGENT_FIBER_OM = "neutral_detergent_fiber_om"
+    ACID_DETERGENT_FIBER = "acid_detergent_fiber"
+    LIGNIN = "lignin"
+    STARCH = "starch"
+    GROSS_ENERGY = "gross_energy"
+    METABOLIZABLE_ENERGY = "metabolizable_energy"
 
 
 class AggregationPeriod(str, Enum):
@@ -183,6 +248,24 @@ class AnimalGender(str, Enum):
     MALE = "male"
     MALE_CRYPTORCHID = "male_cryptorchid"
     UNKNOWN = "unknown"
+
+
+class ProductionPurpose(str, Enum):
+    """
+    Main product an animal is kept for, as defined by ICAR:
+    https://github.com/adewg/ICAR/blob/ADE-1/enums/icarProductionPurposeType.json
+
+    For animals kept for breeding or sale, the end purpose of that breeding
+    or sale. Suckler: used to suckle calves. Breeding: bulls kept for semen.
+    """
+
+    MEAT = "meat"
+    MILK = "milk"
+    WOOL = "wool"
+    SUCKLER = "suckler"
+    BREEDING = "breeding"
+    RESEARCH = "research"
+    PET = "pet"
 
 
 class BreedingType(str, Enum):

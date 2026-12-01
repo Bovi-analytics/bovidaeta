@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .enums import AnimalGender, Breed
+from .enums import AnimalGender, Breed, ProductionPurpose
 
 
 class BreedPart(BaseModel):
@@ -158,4 +158,10 @@ class Cow(BaseModel):
     born_on_farm: bool | None = Field(
         default=None,
         description="Boolean indicating if the animal was born on the herd linked to the herd identifier.",
+    )
+    production_purpose: ProductionPurpose | None = Field(
+        default=None,
+        description=(
+            'Main product the animal is kept for (ICAR), for example "milk" or "meat".'
+        ),
     )

@@ -11,7 +11,7 @@ definition in the domain model.
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .enums import (
     AggregationPeriod,
@@ -27,6 +27,7 @@ from .enums import (
     DiagnosisStage,
     DiagnosticSource,
     DiseaseCode,
+    GasMeasurementMethod,
     GenderSorting,
     HerdEntryType,
     LamenessAffectedLeg,
@@ -566,7 +567,10 @@ class FeedIntakeMetadata(EventMetadataModel):
     """
     Feed intake event metadata.
 
-    Represents feed consumption of concentrates per eating session.
+    Represents feed consumption per eating session, e.g. concentrates from a
+    feeder or a ration from an electronic feed bin. `intake_consumed_kg` is as
+    fed; research data that records dry matter uses `dry_matter_intake_kg`.
+    Daily totals go in `AggregatedFeedIntake`.
     """
 
     product_id: int | None = Field(
@@ -609,6 +613,90 @@ class FeedIntakeMetadata(EventMetadataModel):
     end_time: datetime | None = Field(
         default=None,
         description="End time of feeding session (format: YYYY-MM-DD HH:MM:SS).",
+    )
+    dry_matter_intake_kg: float | None = Field(
+        default=None,
+        ge=0,
+        description="Dry matter eaten in the session, in kg.",
+    )
+    forage_intake_kg: float | None = Field(
+        default=None,
+        ge=0,
+        description="Forage eaten in the session, in kg dry matter.",
+    )
+    concentrate_intake_kg: float | None = Field(
+        default=None,
+        ge=0,
+        description="Concentrate eaten in the session, in kg dry matter.",
+    )
+    gross_energy_intake_mj: float | None = Field(
+        default=None,
+        ge=0,
+        description="Gross energy eaten in the session, in MJ.",
+    )
+    water_intake_l: float | None = Field(
+        default=None,
+        ge=0,
+        description="Water drunk in the session, in litres.",
+    )
+    method: str | None = Field(
+        default=None,
+        description='How intake was measured (for example: "electronic feed bin").',
+    )
+
+
+class AggregatedFeedIntakeMetadata(EventMetadataModel):
+    """
+    Aggregated feed intake event metadata.
+
+    Feed intake summed over a period, for sources that report totals (for
+    example daily dry matter intake in a feeding trial). Built like
+    `AggregatedMilkMeterYields`: the event's datetime is the start of the
+    period; `aggregation_period` and `aggregation_length` say how long it is.
+    Intake amounts are in kg dry matter.
+    """
+
+    aggregation_period: AggregationPeriod = Field(
+        description="Calendar unit the period is measured in (day, week or month).",
+    )
+    aggregation_length: int = Field(
+        default=1,
+        ge=1,
+        description="Number of aggregation_periods covered (for example: 1 with day for daily intake).",
+    )
+    dry_matter_intake_kg: float | None = Field(
+        default=None,
+        ge=0,
+        description="Dry matter eaten in the period, in kg.",
+    )
+    forage_intake_kg: float | None = Field(
+        default=None,
+        ge=0,
+        description="Forage eaten in the period, in kg dry matter.",
+    )
+    concentrate_intake_kg: float | None = Field(
+        default=None,
+        ge=0,
+        description="Concentrate eaten in the period, in kg dry matter.",
+    )
+    gross_energy_intake_mj: float | None = Field(
+        default=None,
+        ge=0,
+        description="Gross energy eaten in the period, in MJ.",
+    )
+    water_intake_l: float | None = Field(
+        default=None,
+        ge=0,
+        description="Water drunk in the period, in litres.",
+    )
+    feeding_time_min: float | None = Field(
+        default=None,
+        ge=0,
+        description="Time spent eating in the period, in minutes.",
+    )
+    method: str | None = Field(
+        default=None,
+        description='How intake was measured (for example: "electronic feed bin", "weigh back").',
     )
 
 
@@ -812,7 +900,202 @@ class WeaningMetadata(EventMetadataModel):
     )
 
 
+_GASES = (
+    "ch4_g_per_day",
+    "co2_g_per_day",
+    "o2_g_per_day",
+    "h2_g_per_day",
+    "h2s_g_per_day",
+)
+
+
+class GasMeasurementMetadata(EventMetadataModel):
+    """
+    Gas measurement event metadata.
+
+    Gases from one measurement of one animal: a GreenFeed visit, or a
+    respiration-chamber or SF6 period. The event's datetime is the start.
+    Every gas is a rate in g/day, whatever the method; convert volumes (for
+    example L/min from a chamber) before storing. `o2_g_per_day` is oxygen
+    taken up, the others are produced. At least one gas must be given.
+    """
+
+    method: GasMeasurementMethod = Field(
+        description="How the gases were measured.",
+    )
+    device_id: str | None = Field(
+        default=None,
+        description=(
+            "Identifier of the GreenFeed unit or chamber; matches `StudyDevice.device_id` "
+            "for study data."
+        ),
+    )
+    end_time: datetime | None = Field(
+        default=None,
+        description="End of the visit or measurement period.",
+    )
+    good_data_duration_s: float | None = Field(
+        default=None,
+        ge=0,
+        description="Seconds of the visit with usable data (GreenFeed 'good data duration').",
+    )
+    ch4_g_per_day: float | None = Field(
+        default=None,
+        ge=0,
+        description="Methane produced, in g/day.",
+    )
+    co2_g_per_day: float | None = Field(
+        default=None,
+        ge=0,
+        description="Carbon dioxide produced, in g/day.",
+    )
+    o2_g_per_day: float | None = Field(
+        default=None,
+        ge=0,
+        description="Oxygen taken up, in g/day.",
+    )
+    h2_g_per_day: float | None = Field(
+        default=None,
+        ge=0,
+        description="Hydrogen produced, in g/day.",
+    )
+    h2s_g_per_day: float | None = Field(
+        default=None,
+        ge=0,
+        description="Hydrogen sulfide produced, in g/day.",
+    )
+    airflow_l_per_s: float | None = Field(
+        default=None,
+        ge=0,
+        description="Average airflow through the device during the measurement, in L/s.",
+    )
+    interrupted: bool | None = Field(
+        default=None,
+        description="Whether the visit was interrupted (e.g. by another animal).",
+    )
+
+    @model_validator(mode="after")
+    def _at_least_one_gas(self) -> GasMeasurementMetadata:
+        if all(getattr(self, gas) is None for gas in _GASES):
+            raise ValueError(f"give at least one of {', '.join(_GASES)}")
+        return self
+
+
+class DigestibilityMetadata(EventMetadataModel):
+    """
+    Digestibility event metadata.
+
+    Apparent total-tract digestibility of one animal over a collection
+    period, calculated from intake and faecal output (by total collection or
+    a marker), plus the faecal and urinary outputs of that period. Unlike a
+    `LabMeasurement`, this is not the result of one sample. The event's
+    datetime is the start of the period. Digestibilities are percentages;
+    apparent digestibility can be negative (e.g. for ether extract). Each
+    field is named `<nutrient>_digestibility_percentage`, with the nutrient
+    names of `Nutrient`, as used for diet composition.
+    """
+
+    aggregation_period: AggregationPeriod | None = Field(
+        default=None,
+        description="Calendar unit the collection period is measured in, when known.",
+    )
+    aggregation_length: int | None = Field(
+        default=None,
+        ge=1,
+        description="Number of aggregation_periods the collection lasted (for example: 5 with day).",
+    )
+    dry_matter_digestibility_percentage: float | None = Field(
+        default=None, le=100, description="Dry matter digestibility, %."
+    )
+    organic_matter_digestibility_percentage: float | None = Field(
+        default=None, le=100, description="Organic matter digestibility, %."
+    )
+    crude_protein_digestibility_percentage: float | None = Field(
+        default=None, le=100, description="Crude protein digestibility, %."
+    )
+    ether_extract_digestibility_percentage: float | None = Field(
+        default=None, le=100, description="Ether extract (fat) digestibility, %."
+    )
+    neutral_detergent_fiber_digestibility_percentage: float | None = Field(
+        default=None, le=100, description="Neutral detergent fibre digestibility, %."
+    )
+    acid_detergent_fiber_digestibility_percentage: float | None = Field(
+        default=None, le=100, description="Acid detergent fibre digestibility, %."
+    )
+    starch_digestibility_percentage: float | None = Field(
+        default=None, le=100, description="Starch digestibility, %."
+    )
+    gross_energy_digestibility_percentage: float | None = Field(
+        default=None, le=100, description="Gross energy digestibility, %."
+    )
+    metabolizable_energy_percentage_of_gross_energy: float | None = Field(
+        default=None,
+        le=100,
+        description="Metabolizable energy as % of gross energy intake.",
+    )
+    fecal_energy_mj_per_day: float | None = Field(
+        default=None, ge=0, description="Energy in faeces, MJ/day."
+    )
+    fecal_nitrogen_g_per_day: float | None = Field(
+        default=None, ge=0, description="Nitrogen in faeces, g/day."
+    )
+    urine_nitrogen_g_per_day: float | None = Field(
+        default=None, ge=0, description="Nitrogen in urine, g/day."
+    )
+    urine_carbon_g_per_day: float | None = Field(
+        default=None, ge=0, description="Carbon in urine, g/day."
+    )
+    method: str | None = Field(
+        default=None,
+        description='How digestibility was determined (for example: "total collection", "TiO2 marker").',
+    )
+
+
+class StudyGroupAssignmentMetadata(EventMetadataModel):
+    """
+    Study group assignment event metadata.
+
+    From the event's datetime on, the animal is in `study_group` of the
+    study in the event's `study_id`, until its next assignment in that study.
+    One event per change, so a parallel study has one per animal and a
+    crossover or Latin-square study one per animal per period.
+    `study_group` is the same label as in `StudyAnimal` and the `GroupDiet`
+    tables, which hold what the group was fed. Not a veterinary
+    `Treatment`.
+    """
+
+    study_group: str = Field(
+        description='Group (for example a treatment arm) the animal is in from now on, e.g. "High fat".',
+    )
+    period: str | None = Field(
+        default=None,
+        description='Experimental period, for example "1" in a crossover study.',
+    )
+    phase: str | None = Field(
+        default=None,
+        description='Phase within the period, for example "adaptation" or "measurement".',
+    )
+    additive: str | None = Field(
+        default=None,
+        description='Feed additive given to the group, for example "3-NOP".',
+    )
+    additive_dose: float | None = Field(
+        default=None,
+        ge=0,
+        description="Dose of the additive, in `additive_dose_unit`.",
+    )
+    additive_dose_unit: str | None = Field(
+        default=None,
+        description='Unit of `additive_dose`, for example "mg/kg DM" or "g/day".',
+    )
+    additive_application: str | None = Field(
+        default=None,
+        description='How the additive was given, for example "mixed in ration" or "top dressed".',
+    )
+
+
 __all__ = [
+    "AggregatedFeedIntakeMetadata",
     "AggregatedMilkMeterYieldsMetadata",
     "BirthMetadata",
     "BodyConditionScoreMetadata",
@@ -821,10 +1104,12 @@ __all__ = [
     "CalvingMetadata",
     "DiagnosisMetadata",
     "DiagnosisSampleMetadata",
+    "DigestibilityMetadata",
     "DiseaseMetadata",
     "EventMetadataModel",
     "ExitMetadata",
     "FeedIntakeMetadata",
+    "GasMeasurementMetadata",
     "GenomeTestMetadata",
     "HerdEntryMetadata",
     "HerdMoveMetadata",
@@ -833,6 +1118,7 @@ __all__ = [
     "MilkMeterYieldsMetadata",
     "MilkRecordingMetadata",
     "SensorMeasurementMetadata",
+    "StudyGroupAssignmentMetadata",
     "TreatmentMetadata",
     "WeaningMetadata",
 ]

@@ -20,6 +20,10 @@ The table definitions for both stores, shipped with the package
 | `AnimalEvents` | `animal_events` | every event, with its metadata as JSON / `VARIANT`        |
 | `Studies`      | `studies`       | research studies (empty for farm data)                    |
 | `StudyAnimals` | `study_animals` | which animals took part in which study, and in what group |
+| `GroupDiets`   | `group_diets`   | what each study group was fed: forage and concentrate share |
+| `GroupDietIngredients` | `group_diet_ingredients` | the ingredients of each group diet (or of GreenFeed bait pellets) |
+| `GroupDietNutrients` | `group_diet_nutrients` | analysed nutrients of a group diet or ingredient, one row per nutrient |
+| `StudyDevices` | `study_devices` | measuring devices of a study (e.g. GreenFeed units) and their settings |
 
 `AnimalEvents.study_id` is the study that recorded an event, and null for
 farm data. An animal keeps one `animal_id` across studies, so it can be in
@@ -37,6 +41,7 @@ columns.
 | --------- | ---------------------------------------------------------------------------------------- |
 | `0001_studies` | `Studies` / `StudyAnimals` tables and `AnimalEvents.study_id` (Delta: `studies`, `study_animals`, `animal_events.study_id`) |
 | `0002_drop_sire_ear_tag` | removes `Cows.sire_ear_tag` (Delta: `cows.sire_ear_tag`), which was never filled in |
+| `0003_study_details` | `Studies.design`, `housing`, `feed_regimen`, `feeding_method`; SQLite `Herds.name`, `country`, `latitude`, `longitude` (Delta has them); `StudyAnimals.animal_status`; Delta `cows.production_purpose` (SQLite keeps it in the cow JSON); and the `GroupDiets`, `GroupDietIngredients`, `GroupDietNutrients` and `StudyDevices` tables (Delta: `group_diets`, `group_diet_ingredients`, `group_diet_nutrients`, `study_devices`) |
 
 After `0001`, existing rows have a null `study_id`, which is what farm data
 has, so a migrated database loads exactly as before, with an extra (null)
@@ -51,6 +56,7 @@ From a shell, with the `sqlite3` CLI:
 ```bash
 sqlite3 dairy_farm.db < src/bovidaeta/schemas/migrations/0001_studies.sqlite.sql
 sqlite3 dairy_farm.db < src/bovidaeta/schemas/migrations/0002_drop_sire_ear_tag.sqlite.sql
+sqlite3 dairy_farm.db < src/bovidaeta/schemas/migrations/0003_study_details.sqlite.sql
 ```
 
 `0002` needs SQLite 3.35 or newer (`sqlite3 --version`) for `DROP COLUMN`.
@@ -63,6 +69,7 @@ import sqlite3
 from bovidaeta.schemas import (
     SQLITE_SIRE_EAR_TAG_MIGRATION,
     SQLITE_STUDIES_MIGRATION,
+    SQLITE_STUDY_DETAILS_MIGRATION,
     read_schema,
 )
 
@@ -76,6 +83,8 @@ with sqlite3.connect("dairy_farm.db") as conn:
         conn.executescript(read_schema(SQLITE_STUDIES_MIGRATION))
     if "sire_ear_tag" in columns(conn, "Cows"):
         conn.executescript(read_schema(SQLITE_SIRE_EAR_TAG_MIGRATION))
+    if "design" not in columns(conn, "Studies"):
+        conn.executescript(read_schema(SQLITE_STUDY_DETAILS_MIGRATION))
 ```
 
 The SQL, for reference:
@@ -96,6 +105,18 @@ CREATE TABLE IF NOT EXISTS StudyAnimals (
 
 -- 0002
 ALTER TABLE Cows DROP COLUMN sire_ear_tag;
+
+-- 0003
+ALTER TABLE Studies ADD COLUMN design TEXT;
+ALTER TABLE Studies ADD COLUMN housing TEXT;
+ALTER TABLE Studies ADD COLUMN feed_regimen TEXT;
+ALTER TABLE Studies ADD COLUMN feeding_method TEXT;
+ALTER TABLE Herds ADD COLUMN name TEXT;
+ALTER TABLE Herds ADD COLUMN country TEXT;
+ALTER TABLE Herds ADD COLUMN latitude REAL;
+ALTER TABLE Herds ADD COLUMN longitude REAL;
+-- then the CREATE TABLE statements for GroupDiets, GroupDietIngredients,
+-- GroupDietNutrients and StudyDevices, as in sqlite.sql
 ```
 
 ### Delta
@@ -118,6 +139,13 @@ ALTER TABLE animal_events ADD COLUMN study_id STRING;
 -- the table's protocol (reader 2 / writer 5; DBR 10.4+ reads it).
 ALTER TABLE cows SET TBLPROPERTIES ('delta.columnMapping.mode' = 'name');
 ALTER TABLE cows DROP COLUMN sire_ear_tag;
+
+-- 0003
+ALTER TABLE studies ADD COLUMNS (design STRING, housing STRING,
+  feed_regimen STRING, feeding_method STRING);
+-- then the CREATE TABLE statements for `group_diets`,
+-- `group_diet_ingredients`, `group_diet_nutrients` and `study_devices`,
+-- as in delta.sql
 ```
 
 ## Changing a schema

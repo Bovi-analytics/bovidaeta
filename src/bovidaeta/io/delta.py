@@ -15,6 +15,7 @@ from .base import (
     BASE_COLUMNS,
     STUDY_ANIMAL_COLUMNS,
     STUDY_COLUMNS,
+    STUDY_DETAIL_TABLES,
     EventBackend,
     validate_identifier,
 )
@@ -188,6 +189,14 @@ class _DeltaBackend(EventBackend):
     def load_study_animals(self, study_ids: list[str] | None) -> "DataFrame":
         cols = ", ".join(STUDY_ANIMAL_COLUMNS)
         query = f"SELECT {cols} FROM {self._table('study_animals')}"
+        args: dict[str, Any] = {}
+        if study_ids:
+            query += " WHERE " + self._in_clause("study_id", study_ids, "study", args)
+        return self.spark.sql(query, args=args)
+
+    def load_study_table(self, table: str, study_ids: list[str] | None) -> "DataFrame":
+        _, columns = STUDY_DETAIL_TABLES[table]
+        query = f"SELECT {', '.join(columns)} FROM {self._table(table)}"
         args: dict[str, Any] = {}
         if study_ids:
             query += " WHERE " + self._in_clause("study_id", study_ids, "study", args)
