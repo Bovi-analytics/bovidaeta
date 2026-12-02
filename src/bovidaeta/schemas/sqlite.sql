@@ -19,11 +19,13 @@
 --     more than one herd over its life. On a single farm that question
 --     rarely arises, but `Cows.herd_id` answers it the same way.
 --   * Delta `herds` carries full address and contact columns. A farm
---     export only ever populates the three below, so that is all this
---     table holds.
+--     export only ever populates herd_id, source_id and country_code;
+--     name, country and coordinates are there for research sites, whose
+--     location is all a study publishes.
 --
--- Studies / StudyAnimals hold research-study data (see `bovidaeta.Study`)
--- and are empty for farm data, as is `AnimalEvents.study_id`.
+-- Studies / StudyAnimals, the GroupDiet* tables and StudyDevices hold
+-- research-study data (see `bovidaeta.Study`) and are empty for farm data,
+-- as is `AnimalEvents.study_id`.
 --
 -- Changing this file? Existing databases are not recreated, so ship a
 -- migration in `migrations/` as well (see the README next to this file).
@@ -31,7 +33,11 @@
 CREATE TABLE IF NOT EXISTS Herds (
     herd_id      TEXT PRIMARY KEY,
     source_id    INTEGER NOT NULL,
-    country_code TEXT
+    country_code TEXT,
+    name         TEXT,
+    country      TEXT,
+    latitude     REAL,
+    longitude    REAL
 );
 
 -- Events about a single animal (Delta: `animal_events`). Named AnimalEvents so that
@@ -66,15 +72,60 @@ CREATE TABLE IF NOT EXISTS Studies (
     open_data           INTEGER NOT NULL DEFAULT 0,
     license             TEXT,
     credit_required     INTEGER,
-    contributors        TEXT
+    contributors        TEXT,
+    design              TEXT,
+    housing             TEXT,
+    feed_regimen        TEXT,
+    feeding_method      TEXT
 );
 
 -- Which animals took part in which study. An animal can be in several.
 CREATE TABLE IF NOT EXISTS StudyAnimals (
-    study_id    TEXT NOT NULL,
-    animal_id   TEXT NOT NULL,
-    study_group TEXT,
+    study_id      TEXT NOT NULL,
+    animal_id     TEXT NOT NULL,
+    study_group   TEXT,
+    animal_status TEXT,
     PRIMARY KEY (study_id, animal_id)
+);
+
+-- What each study group was fed (see `bovidaeta.GroupDiet`). The group is the
+-- `study_group` of StudyAnimals and of StudyGroupAssignment events. In the two
+-- detail tables a NULL study_group means every animal of the study (e.g.
+-- GreenFeed bait pellets) and, for nutrients, a NULL ingredient the whole diet.
+CREATE TABLE IF NOT EXISTS GroupDiets (
+    study_id               TEXT NOT NULL,
+    study_group            TEXT NOT NULL,
+    forage_percentage      REAL,
+    concentrate_percentage REAL,
+    PRIMARY KEY (study_id, study_group)
+);
+
+CREATE TABLE IF NOT EXISTS GroupDietIngredients (
+    study_id              TEXT NOT NULL,
+    study_group           TEXT,
+    ingredient            TEXT NOT NULL,
+    proportion_percentage REAL,
+    feed_source           TEXT NOT NULL DEFAULT 'ration'
+);
+
+-- One row per nutrient, like the analyte/value/unit of LabMeasurement.
+CREATE TABLE IF NOT EXISTS GroupDietNutrients (
+    study_id    TEXT NOT NULL,
+    study_group TEXT,
+    ingredient  TEXT,
+    sample_date TEXT,
+    nutrient    TEXT NOT NULL,
+    value       REAL NOT NULL,
+    unit        TEXT
+);
+
+-- Measuring devices of a study (e.g. GreenFeed units), settings as JSON.
+CREATE TABLE IF NOT EXISTS StudyDevices (
+    study_id  TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    method    TEXT NOT NULL,
+    settings  TEXT NOT NULL,
+    PRIMARY KEY (study_id, device_id)
 );
 
 -- There is deliberately no index on AnimalEvents.study_id: this file is also

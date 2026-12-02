@@ -18,9 +18,11 @@ __all__ = [
     "DELTA_SCHEMA",
     "DELTA_SIRE_EAR_TAG_MIGRATION",
     "DELTA_STUDIES_MIGRATION",
+    "DELTA_STUDY_DETAILS_MIGRATION",
     "SQLITE_SCHEMA",
     "SQLITE_SIRE_EAR_TAG_MIGRATION",
     "SQLITE_STUDIES_MIGRATION",
+    "SQLITE_STUDY_DETAILS_MIGRATION",
     "read_schema",
 ]
 
@@ -34,6 +36,10 @@ DELTA_STUDIES_MIGRATION = "migrations/0001_studies.delta.sql"
 # Drops Cows.sire_ear_tag.
 SQLITE_SIRE_EAR_TAG_MIGRATION = "migrations/0002_drop_sire_ear_tag.sqlite.sql"
 DELTA_SIRE_EAR_TAG_MIGRATION = "migrations/0002_drop_sire_ear_tag.delta.sql"
+
+# Adds the Studies design columns and the GroupDiet*/StudyDevices tables.
+SQLITE_STUDY_DETAILS_MIGRATION = "migrations/0003_study_details.sqlite.sql"
+DELTA_STUDY_DETAILS_MIGRATION = "migrations/0003_study_details.delta.sql"
 
 
 def read_schema(name: str = SQLITE_SCHEMA) -> str:

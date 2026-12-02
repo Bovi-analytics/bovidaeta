@@ -15,9 +15,9 @@
 -- created there, and the views keep pointing at that schema's `animal_events`
 -- table. Pass the same `catalog.schema` to `DairyData.from_delta(...)`.
 --
--- `studies` / `study_animals` hold research-study data (see
--- `bovidaeta.Study`) and are empty for farm data, as is
--- `animal_events.study_id`.
+-- `studies` / `study_animals`, the `group_diet*` tables and `study_devices`
+-- hold research-study data (see `bovidaeta.Study`) and are empty for farm
+-- data, as is `animal_events.study_id`.
 --
 -- Changing this file? Existing tables are not recreated, so ship a
 -- migration in `migrations/` as well (see the README next to this file).
@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS cows (
   exit_date            DATE,
   born_on_farm         BOOLEAN,
   breed                ARRAY<STRUCT<breed_code: STRING, proportion: DOUBLE>>,
+  production_purpose   STRING,
   CONSTRAINT cows_pk PRIMARY KEY (animal_id, herd_id)
 ) USING DELTA;
 
@@ -92,16 +93,62 @@ CREATE TABLE IF NOT EXISTS studies (
   license              STRING,
   credit_required      BOOLEAN,
   contributors         STRING,
+  design               STRING,
+  housing              STRING,
+  feed_regimen         STRING,
+  feeding_method       STRING,
   CONSTRAINT studies_pk PRIMARY KEY (study_id)
 ) USING DELTA;
 
 -- Which animals took part in which study. One animal_id per real animal, so
 -- an animal in several studies has a row per study.
 CREATE TABLE IF NOT EXISTS study_animals (
-  study_id     STRING NOT NULL,
-  animal_id    STRING NOT NULL,
-  study_group  STRING,
+  study_id       STRING NOT NULL,
+  animal_id      STRING NOT NULL,
+  study_group    STRING,
+  animal_status  STRING,
   CONSTRAINT study_animals_pk PRIMARY KEY (study_id, animal_id)
+) USING DELTA;
+
+-- What each study group was fed (see `bovidaeta.GroupDiet`). The group is the
+-- `study_group` of study_animals and of StudyGroupAssignment events. In the
+-- two detail tables a NULL study_group means every animal of the study (e.g.
+-- GreenFeed bait pellets) and, for nutrients, a NULL ingredient the whole diet.
+CREATE TABLE IF NOT EXISTS group_diets (
+  study_id                STRING NOT NULL,
+  study_group             STRING NOT NULL,
+  forage_percentage       DOUBLE,
+  concentrate_percentage  DOUBLE,
+  CONSTRAINT group_diets_pk PRIMARY KEY (study_id, study_group)
+) USING DELTA;
+
+CREATE TABLE IF NOT EXISTS group_diet_ingredients (
+  study_id               STRING NOT NULL,
+  study_group            STRING,
+  ingredient             STRING NOT NULL,
+  proportion_percentage  DOUBLE,
+  feed_source            STRING NOT NULL
+) USING DELTA;
+
+-- One row per nutrient, like the analyte/value/unit of LabMeasurement.
+CREATE TABLE IF NOT EXISTS group_diet_nutrients (
+  study_id     STRING NOT NULL,
+  study_group  STRING,
+  ingredient   STRING,
+  sample_date  DATE,
+  nutrient     STRING NOT NULL,
+  value        DOUBLE NOT NULL,
+  unit         STRING
+) USING DELTA;
+
+-- Measuring devices of a study (e.g. GreenFeed units). Settings differ by
+-- device type, so they are VARIANT, like animal_events.metadata.
+CREATE TABLE IF NOT EXISTS study_devices (
+  study_id   STRING NOT NULL,
+  device_id  STRING NOT NULL,
+  method     STRING NOT NULL,
+  settings   VARIANT,
+  CONSTRAINT study_devices_pk PRIMARY KEY (study_id, device_id)
 ) USING DELTA;
 
 -- Example typed convenience views - free to add/drop as event types come
