@@ -914,7 +914,8 @@ class GasMeasurementMetadata(EventMetadataModel):
     Gas measurement event metadata.
 
     Gases from one measurement of one animal: a GreenFeed visit, or a
-    respiration-chamber or SF6 period. The event's datetime is the start.
+    respiration-chamber or SF6 period. The event's datetime is the start,
+    repeated in `start_time` as in the other events with an `end_time`.
     Every gas is a rate in g/day, whatever the method; convert volumes (for
     example L/min from a chamber) before storing. `o2_g_per_day` is oxygen
     taken up, the others are produced. At least one gas must be given.
@@ -929,6 +930,10 @@ class GasMeasurementMetadata(EventMetadataModel):
             "Identifier of the GreenFeed unit or chamber; matches `StudyDevice.device_id` "
             "for study data."
         ),
+    )
+    start_time: datetime | None = Field(
+        default=None,
+        description="Start of the visit or measurement period.",
     )
     end_time: datetime | None = Field(
         default=None,

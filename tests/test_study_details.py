@@ -69,6 +69,7 @@ def test_gas_measurement():
     visit = GasMeasurementMetadata(
         method="greenfeed",
         device_id="101",
+        start_time=datetime(2024, 3, 1, 10, 1, tzinfo=UTC),
         end_time=datetime(2024, 3, 1, 10, 4, tzinfo=UTC),
         good_data_duration_s=185,
         ch4_g_per_day=412.5,
@@ -79,6 +80,7 @@ def test_gas_measurement():
     )
     assert visit.method == GasMeasurementMethod.GREENFEED.value
     assert visit.h2_g_per_day is None
+    assert visit.start_time < visit.end_time
 
     with pytest.raises(ValidationError, match="at least one of"):
         GasMeasurementMetadata(method="greenfeed", device_id="101")
