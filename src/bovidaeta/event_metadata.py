@@ -226,6 +226,17 @@ class CalvingMetadata(EventMetadataModel):
         default=None,
         description="When the calf was separated from the dam.",
     )
+    parity: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "The cow's calving number: 1 for her first calving, 2 for her "
+            "second, and so on. Equal to the lactation number this calving "
+            "starts. Only needed where earlier calvings are missing from the "
+            "data, such as on a farm that was already running when the data "
+            "starts; lactation numbers are counted on from it."
+        ),
+    )
 
 
 class DiagnosisSampleMetadata(EventMetadataModel):

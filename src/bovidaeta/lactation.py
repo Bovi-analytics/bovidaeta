@@ -7,6 +7,10 @@ calving. `load_lactations` derives the spans, `load_lactation_records`
 attaches daily yields to them, and `load_daily_milk_yields` gives one milk
 yield per cow per day from the milk meter data.
 
+Lactation numbers are counted from the calvings, anchored on a calving's
+`parity` where one is recorded: a farm's data rarely starts at every cow's
+first calving.
+
 ```python
 from bovidaeta import DairyData
 from bovidaeta.lactation import load_lactations, load_lactation_records, select_lactations
@@ -75,6 +79,7 @@ LACTATION_SCHEMA: dict[str, pl.DataType] = {
     "calving_date": pl.Date,
     "end_date": pl.Date,
     "end_reason": pl.String,
+    "parity_known": pl.Boolean,
 }
 
 RECORD_SCHEMA: dict[str, pl.DataType] = {
@@ -152,18 +157,28 @@ def load_lactations(
         subset_herds: Only cows in these `herd_id`s.
 
     Returns:
-        Columns `animal_id`, `lactation_number` (1 for the first calving on
-        record), `calving_date`, `end_date`, `end_reason` — one of
-        `"Calving"`, `"DryOff"`, `"Exit"`, or `"open"` for the lactation the
-        cow is still in, whose `end_date` is null. A polars `DataFrame` from
-        SQLite, a Spark `DataFrame` from Delta.
+        Columns `animal_id`, `lactation_number`, `calving_date`, `end_date`,
+        `end_reason` — one of `"Calving"`, `"DryOff"`, `"Exit"`, or `"open"`
+        for the lactation the cow is still in, whose `end_date` is null —
+        and `parity_known`. A polars `DataFrame` from SQLite, a Spark
+        `DataFrame` from Delta.
+
+        `lactation_number` is counted on (and back) from the nearest
+        calving with a recorded `parity`. A cow without any is numbered
+        from 1 for her first calving on record, and `parity_known` is false
+        for her: her 1 is the first lactation in the data, not necessarily
+        her first. Where counting back from a parity runs below 1 (calvings
+        that disagree with it), the number is null.
 
         A lactation that began before the data starts is not represented:
         without its calving there is nothing to measure days in milk from.
+        A converter should therefore write the cow's last calving, with its
+        date and parity, even when it falls before the rest of the data.
     """
     events, eager = _lazy(
         data.load_events(
             subset_events=[EventType.CALVING, *CLOSING_EVENTS],
+            subset_metadata={"parity": "INT"},
             subset_cows=subset_cows,
             subset_herds=subset_herds,
         )
@@ -171,8 +186,17 @@ def load_lactations(
 
     # Two calvings on one day are one calving: twins are recorded as a row
     # per calf, and counting them twice would shift every later lactation
-    # number.
-    events = events.select("animal_id", "event_type", _to_date(events)).unique()
+    # number. A parity on either row counts for the calving.
+    events = (
+        events.select(
+            "animal_id",
+            "event_type",
+            _to_date(events),
+            nw.col("parity").cast(nw.Int64),
+        )
+        .group_by("animal_id", "event_type", "date")
+        .agg(nw.col("parity").max())
+    )
 
     # Lay each cow's calvings and closers out in date order. A lactation ends
     # at whatever follows its calving: the next calving, or a dry-off or exit
@@ -185,24 +209,50 @@ def load_lactations(
     lactations = (
         events.with_columns(_closer=(~is_calving).cast(nw.Int8))
         .with_columns(
-            lactation_number=is_calving.cast(nw.Int32)
+            _count=is_calving.cast(nw.Int64)
             .cum_sum()
             .over("animal_id", order_by=order),
             end_date=nw.col("date").shift(-1).over("animal_id", order_by=order),
             next_event=nw.col("event_type").shift(-1).over("animal_id", order_by=order),
         )
         .filter(is_calving)
+        # Calvings counted from the first on record give lactation numbers
+        # only for a cow whose first calving is in the data. A recorded
+        # parity fixes the number at its calving: the offset between the
+        # two carries forward to later calvings (up to the next recorded
+        # parity, which wins from there on), and back to earlier ones.
+        .with_columns(_offset=nw.col("parity") - nw.col("_count"))
+        .with_columns(
+            _ahead=nw.col("_offset")
+            .fill_null(strategy="forward")
+            .over("animal_id", order_by="date"),
+            _behind=nw.col("_offset")
+            .fill_null(strategy="backward")
+            .over("animal_id", order_by="date"),
+        )
+        .with_columns(
+            _number=nw.col("_count")
+            + nw.coalesce(nw.col("_ahead"), nw.col("_behind"), nw.lit(0, nw.Int64))
+        )
         .select(
             "animal_id",
-            nw.col("lactation_number").cast(nw.Int32),
+            # Counting back from a parity can run below 1 when calvings
+            # disagree with it; such a number is unknown, not 0 or less.
+            nw.when(nw.col("_number") >= 1)
+            .then(nw.col("_number"))
+            .cast(nw.Int32)
+            .alias("lactation_number"),
             nw.col("date").alias("calving_date"),
             nw.col("end_date").cast(nw.Date),
             nw.when(nw.col("end_date").is_null())
             .then(nw.lit("open"))
             .otherwise(nw.col("next_event"))
             .alias("end_reason"),
+            (~nw.col("_ahead").is_null() | ~nw.col("_behind").is_null()).alias(
+                "parity_known"
+            ),
         )
-        .sort("animal_id", "lactation_number")
+        .sort("animal_id", "calving_date")
     )
     return _native(lactations, eager)
 

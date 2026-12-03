@@ -91,6 +91,14 @@ latest = select_lactations(lactations, "latest")
 records = load_lactation_records(data, lactations=latest, max_dim=305)
 ```
 
+Lactation numbers are counted from the calvings on record. Data from a farm
+that was already running rarely starts at every cow's first calving, so
+record the cow's calving number as `parity` on a calving: numbers are then
+counted on (and back) from it, and `parity_known` says which lactations are
+anchored. When converting such a farm, write each cow's last calving with
+its date and parity even if it falls before the rest of the data; without
+it, the lactation she is in has no calving to count days in milk from.
+
 Milk meter data can come as individual milkings and as daily totals.
 `load_daily_milk_yields` gives one yield per cow per day from both, never
 adding them up: daily totals by default, or measured milkings with

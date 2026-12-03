@@ -193,6 +193,7 @@ class SimCow:
         is_milking: bool = False,
         days_in_milk: int = 0,
         days_pregnant: int = 0,
+        parity: int = 0,
         animal_farm_number: int | None = None,
         birth_date: str | None = None,
         born_on_farm: bool | None = None,
@@ -204,6 +205,7 @@ class SimCow:
         self.is_milking = is_milking
         self.days_in_milk = days_in_milk
         self.days_pregnant = days_pregnant
+        self.parity = parity  # calvings so far
         self.in_herd = True
         self.is_dnb = age_days >= SimConfig().dnb_age_threshold
         # The work number the tools look a cow up by; unique within the farm.
@@ -240,6 +242,20 @@ class SimCow:
             ],
             weights=[80, 15, 5],
         )[0]
+
+    def last_calving(self, current_date: datetime) -> Event:
+        """The calving that started the lactation she is in on `current_date`.
+
+        For a cow already milking when she enters the data, as a converter
+        writes it for a farm that was running before its data starts: dated
+        before the rest, with her parity, so her lactation has a number and
+        her records a days in milk.
+        """
+        return self.create_event(
+            current_date - timedelta(days=self.days_in_milk),
+            EventType.CALVING,
+            metadata=meta.CalvingMetadata(parity=self.parity).model_dump(),
+        )
 
     def create_event(
         self,
@@ -447,6 +463,7 @@ class SimCow:
                     self.days_pregnant = 0
                     self.days_in_milk = 1
                     self.is_milking = True
+                    self.parity += 1
 
                     calving_ease = random.choices(
                         [
@@ -462,6 +479,7 @@ class SimCow:
                     calving_meta = meta.CalvingMetadata(
                         calving_ease_type=calving_ease,
                         parturition_birth_status_type=None,
+                        parity=self.parity,
                     ).model_dump()
 
                     events.append(
@@ -779,6 +797,7 @@ class Farm:
         self.write_herd()
         end_day = self.conf.sim_end_date or datetime.now(timezone.utc).date()
         start_day = end_day - timedelta(days=int(self.conf.sim_years * 365))
+        calvings: list[Event] = []
         for _ in range(self.conf.target_herd_size):
             age = random.randint(730, 2500)
             is_milking = random.choice([True, False])
@@ -790,11 +809,19 @@ class Farm:
                 is_milking=is_milking,
                 days_in_milk=dim,
                 days_pregnant=dcc,
+                # First calving at about two years, then one every ~400 days.
+                parity=1 + (age - 730) // 400,
                 born_on_farm=False,  # pre-existing herd: origin unknown
                 birth_date=(start_day - timedelta(days=age)).isoformat(),
             )
             self.cows.append(cow)
+            if is_milking:
+                start = datetime(
+                    start_day.year, start_day.month, start_day.day, tzinfo=timezone.utc
+                )
+                calvings.append(cow.last_calving(start))
         self._batch_write_cows(self.cows)
+        self.write_events(calvings)
         self.db_conn.commit()
 
     def write_events(self, events: list[Event]):
@@ -899,6 +926,7 @@ class Farm:
                     herd_id=self.herd_id,
                     is_milking=True,
                     days_in_milk=10,
+                    parity=1,
                     born_on_farm=False,
                     birth_date=(current_date.date() - timedelta(days=age)).isoformat(),
                 )
@@ -919,6 +947,7 @@ class Farm:
                         current_date, EventType.HERD_ENTRY, metadata=purchase_meta
                     )
                 )
+                daily_events.append(new_cow.last_calving(current_date))
 
         elif current_size > int(
             self.conf.target_herd_size * (1 + self.conf.herd_variation_p)
