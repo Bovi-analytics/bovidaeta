@@ -6,8 +6,11 @@ name: PR title
 #   feat!: ... or a "BREAKING CHANGE:" footer -> major (minor while on 0.x)
 #   docs: / chore: / ci: / test: / refactor: / build: / style: -> no release
 
+# `pull_request`, not `pull_request_target`: the check only reads the title,
+# so it needs no access beyond the read-only token fork PRs get, and GitHub
+# blocks `pull_request_target` on public repositories by default.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions:
