@@ -27,6 +27,7 @@ from .enums import (
     DiagnosisStage,
     DiagnosticSource,
     DiseaseCode,
+    EventType,
     GasMeasurementMethod,
     GenderSorting,
     HerdEntryType,
@@ -1129,3 +1130,32 @@ __all__ = [
 ]
 
 ALL_METADATA = [globals()[name] for name in __all__]
+
+# The metadata model of each event type. Event types missing here (DryOff,
+# Abortion, Heat, DNBdecision, PregnancyCheck) have no defined metadata.
+# Kept out of `__all__`, which lists the models themselves (see ALL_METADATA).
+METADATA_BY_EVENT_TYPE: dict[EventType, type[EventMetadataModel]] = {
+    EventType.BIRTH: BirthMetadata,
+    EventType.BREEDING: BreedingMetadata,
+    EventType.BODY_WEIGHT_KG: BodyWeightKgMetadata,
+    EventType.CALVING: CalvingMetadata,
+    EventType.EXIT: ExitMetadata,
+    EventType.MILK_RECORDING: MilkRecordingMetadata,
+    EventType.MILK_METER_YIELDS: MilkMeterYieldsMetadata,
+    EventType.AGGREGATED_MILK_METER_YIELDS: AggregatedMilkMeterYieldsMetadata,
+    EventType.LAB_MEASUREMENT: LabMeasurementMetadata,
+    EventType.FEED_INTAKE: FeedIntakeMetadata,
+    EventType.DIAGNOSIS: DiagnosisMetadata,
+    EventType.TREATMENT: TreatmentMetadata,
+    EventType.SENSOR_MEASUREMENT: SensorMeasurementMetadata,
+    EventType.BODY_CONDITION_SCORE: BodyConditionScoreMetadata,
+    EventType.LAMENESS_SCORE: LamenessScoreMetadata,
+    EventType.GENOME_TEST: GenomeTestMetadata,
+    EventType.HERD_ENTRY: HerdEntryMetadata,
+    EventType.HERD_MOVE: HerdMoveMetadata,
+    EventType.WEANING: WeaningMetadata,
+    EventType.GAS_MEASUREMENT: GasMeasurementMetadata,
+    EventType.AGGREGATED_FEED_INTAKE: AggregatedFeedIntakeMetadata,
+    EventType.DIGESTIBILITY: DigestibilityMetadata,
+    EventType.STUDY_GROUP_ASSIGNMENT: StudyGroupAssignmentMetadata,
+}

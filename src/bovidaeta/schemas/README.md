@@ -51,7 +51,18 @@ applied, and changes nothing then.
 
 ### SQLite
 
-From a shell, with the `sqlite3` CLI:
+The simplest way: let the validator apply what a file needs, then check it.
+
+```bash
+python -m bovidaeta.validate dairy_farm.db --migrate
+```
+
+Every database records which version of the format it has, in SQLite's
+`PRAGMA user_version`: the number of the latest migration it includes (files
+created before this was recorded say 0). The validator recognises older files
+by their tables and columns, and files from a newer bovidaeta by that number.
+
+Or by hand, from a shell, with the `sqlite3` CLI:
 
 ```bash
 sqlite3 dairy_farm.db < src/bovidaeta/schemas/migrations/0001_studies.sqlite.sql
@@ -153,5 +164,9 @@ ALTER TABLE studies ADD COLUMNS (design STRING, housing STRING,
 Change `sqlite.sql` and `delta.sql` together, add new columns at the end of
 a table (that is where `ALTER TABLE ... ADD COLUMN` puts them, so new and
 migrated databases match), and add a numbered migration for both stores.
+For SQLite, also: end the migration with `PRAGMA user_version = <its number>;`,
+bump the `PRAGMA user_version` at the end of `sqlite.sql` to the same number,
+and add a line to `MIGRATIONS` in `bovidaeta/validate.py` that tells whether a
+file still needs it. `tests/test_validate.py` fails until all three are done.
 `tests/test_studies.py` shows how to check a migrated database against a new
 one.

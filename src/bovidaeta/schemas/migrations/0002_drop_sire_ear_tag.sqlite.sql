@@ -6,3 +6,6 @@
 -- ("no such column") and changes nothing.
 
 ALTER TABLE Cows DROP COLUMN sire_ear_tag;
+
+-- Record that the database now has format version 2 (see sqlite.sql).
+PRAGMA user_version = 2;

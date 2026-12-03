@@ -66,4 +66,7 @@ CREATE TABLE IF NOT EXISTS StudyDevices (
     PRIMARY KEY (study_id, device_id)
 );
 
+-- Record that the database now has format version 3 (see sqlite.sql).
+PRAGMA user_version = 3;
+
 COMMIT;

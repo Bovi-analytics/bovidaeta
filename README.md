@@ -129,6 +129,23 @@ event = Event(
 )
 ```
 
+### 5. Check a file
+
+Before sharing a farm database (or uploading it to a platform that takes
+bovidaeta), check that it follows the format:
+
+```bash
+python -m bovidaeta.validate dairy_farm.db
+```
+
+It checks the tables against `schemas/sqlite.sql` and every row against the
+models above, including each event's metadata, and that ids are unique and
+point at rows that exist. Problems are grouped, with the ids of a few rows
+that have them. A file made with an older bovidaeta version is named as such;
+add `--migrate` to bring it up to date first. From Python:
+`bovidaeta.validate.validate_sqlite(path)` returns a report (`report.ok`,
+`report.summary()`, `report.to_dict()`).
+
 ## Using Databricks (Delta Lake)
 
 For many farms at once, bovidaeta data can live in Delta tables in Unity
