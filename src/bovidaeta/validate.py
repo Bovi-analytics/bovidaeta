@@ -181,7 +181,7 @@ class _Collector:
     def add_validation_error(
         self, table: str, error: ValidationError, example: str, prefix: str = ""
     ) -> None:
-        for e in error.errors(include_url=False, include_input=False):
+        for e in error.errors():  # only loc and msg are used, never the input
             loc = ".".join(str(x) for x in (prefix, *e["loc"]) if x != "")
             self.add(table, f"{loc}: {e['msg']}" if loc else e["msg"], example)
 
