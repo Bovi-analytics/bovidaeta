@@ -35,4 +35,7 @@ CREATE TABLE IF NOT EXISTS StudyAnimals (
     PRIMARY KEY (study_id, animal_id)
 );
 
+-- Record that the database now has format version 1 (see sqlite.sql).
+PRAGMA user_version = 1;
+
 COMMIT;

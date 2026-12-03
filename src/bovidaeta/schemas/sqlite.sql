@@ -137,3 +137,13 @@ CREATE TABLE IF NOT EXISTS StudyDevices (
 -- (which keeps its indexes) doesn't get every index built a second time.
 CREATE INDEX IF NOT EXISTS idx_events_type_dts   ON AnimalEvents (event_type, datetime);
 CREATE INDEX IF NOT EXISTS idx_events_animal_dts ON AnimalEvents (animal_id, datetime);
+
+-- Format version: the number of the latest migration this file includes.
+-- Every SQLite migration sets it to its own number, so a database records
+-- which version of this format it has. Databases created before versions
+-- were recorded have 0. `bovidaeta.validate` tells older files by their
+-- tables and columns (this file may be run against an old, unmigrated
+-- database, which then claims this version without having it), and uses
+-- the version to recognise files from a newer bovidaeta than its own.
+-- Adding a migration? Bump this to its number.
+PRAGMA user_version = 3;
