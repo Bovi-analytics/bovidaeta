@@ -191,7 +191,7 @@ def list_herds(
     cow_cols = [
         c
         for c in backend.spark.table(t("cows")).columns
-        if c not in _COW_KEYS and c not in excluded("cows")
+        if c in Cow.model_fields and c not in _COW_KEYS and c not in excluded("cows")
     ]
     counts = ", ".join(f"count({c}) AS {c}" for c in cow_cols)
     for row in backend.spark.sql(
@@ -458,7 +458,13 @@ def _write(
 
     # Cows: typed columns in Delta, a JSON blob in SQLite. One row per animal,
     # so a cow in two of the herds keeps the row of the first one listed.
-    cow_cols = [c for c in spark.table(t("cows")).columns if c not in excluded("cows")]
+    # Only fields of `Cow`: a pipeline may add its own columns (lineage such as
+    # `_source`), which the SQLite format has no place for.
+    cow_cols = [
+        c
+        for c in spark.table(t("cows")).columns
+        if c in Cow.model_fields and c not in excluded("cows")
+    ]
     args = {}
     cow_rows = spark.sql(
         f"SELECT {', '.join(cow_cols)} FROM {t('cows')} WHERE {_in(herd_ids, args)}",
