@@ -347,3 +347,26 @@ def test_moved_cow_and_study(spark, moved, farms, tmp_path):
             "SELECT herd_id FROM Cows WHERE animal_id = ?", (cow,)
         ).fetchone() == (a,)
     assert validate_sqlite(both.path).ok
+
+
+def test_columns_outside_the_format_stay_behind(spark, delta, farms, tmp_path):
+    """Lineage columns a conversion pipeline adds to `cows` don't end up in the file."""
+    spark.sql("DROP DATABASE IF EXISTS lineage CASCADE")
+    spark.sql("CREATE DATABASE lineage")
+    for table in ("herds", "animal_events", "studies", "study_animals"):
+        spark.sql(f"CREATE TABLE lineage.{table} AS SELECT * FROM {delta}.{table}")
+    spark.sql(
+        "CREATE TABLE lineage.cows AS SELECT *, 'mapper.py' AS _source,"
+        f" current_timestamp() AS _converted_at FROM {delta}.cows"
+    )
+
+    herd = _herd_id(farms[0])
+    (inv,) = list_herds("spark_catalog.lineage", [herd], spark=spark)
+    assert "_source" not in inv.cow_fields
+    out = write_sqlite("spark_catalog.lineage", tmp_path / "l.db", [herd], spark=spark)
+    assert validate_sqlite(out.path).ok
+    with sqlite3.connect(out.path) as conn:
+        meta = json.loads(
+            conn.execute("SELECT metadata FROM Cows LIMIT 1").fetchone()[0]
+        )
+    assert not any(k.startswith("_") for k in meta)
